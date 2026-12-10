@@ -8,7 +8,8 @@ class Settings(BaseSettings):
 
     openai_api_key: str | None = None
     openai_model: str | None = None
-    app_password_hash: str
+    app_password_hash: str | None = None
+    app_password: str | None = None  # simpler alternative to the hash, set as a host secret
     session_secret: str
     database_url: str = "sqlite:///./quest.db"
     tz: str = "Europe/Zurich"
