@@ -1,0 +1,6 @@
+pyproject.toml
+learning_quest.egg-info/PKG-INFO
+learning_quest.egg-info/SOURCES.txt
+learning_quest.egg-info/dependency_links.txt
+learning_quest.egg-info/requires.txt
+learning_quest.egg-info/top_level.txt
