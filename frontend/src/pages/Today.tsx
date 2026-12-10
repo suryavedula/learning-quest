@@ -14,9 +14,8 @@ export default function Today() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    Promise.all([api.today(), api.recall()])
-      .then(([t, r]) => { setToday(t); setRecall(r) })
-      .catch((e: Error) => setError(e.message))
+    api.today().then(setToday).catch((e: Error) => setError(e.message))
+    api.recall().then(setRecall).catch(() => setRecall([]))  // quiz is optional; never block Today
   }, [])
 
   if (error) return <p className="error">{error}</p>

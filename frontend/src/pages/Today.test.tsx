@@ -59,4 +59,10 @@ describe('Today', () => {
     const schedule = screen.getByText('Learn')
     expect(quiz.compareDocumentPosition(schedule) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
+
+  it('shows missions even when the recall quiz fails to load', async () => {
+    mockFetch([{ path: '/api/today', body: weekday() }, { path: '/api/recall', body: {}, status: 500 }])
+    render(<Today />)
+    expect(await screen.findByText('Learn')).toBeInTheDocument()
+  })
 })

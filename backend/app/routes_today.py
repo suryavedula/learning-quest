@@ -2,6 +2,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app import game, recall
@@ -41,24 +42,34 @@ def _video_course(session: Session) -> Course | None:
 
 
 def _ensure_missions(session: Session, today: date) -> dict[str, Mission]:
-    existing = {m.block: m for m in session.exec(select(Mission).where(Mission.day == today)).all()}
+    def current() -> dict[str, Mission]:
+        return {m.block: m for m in session.exec(select(Mission).where(Mission.day == today)).all()}
+
+    existing = current()
     courses = list(session.exec(select(Course)).all())
     wanted = plan_day(courses, today, video_course=_video_course(session))
     if game.afternoon_unlocked(session, today):
         wanted["afternoon"] = pick_block(courses, "build", today)
-    created = False
-    llm = coach.get_llm() if any(b not in existing for b in wanted) else None
     for block, course in wanted.items():
-        if block not in existing:
-            m = Mission(day=today, block=block, course_id=course.id if course else None,
-                        title=_title(course, block))
-            if block == "afternoon":
-                m.title = f"Bonus deep work: {m.title}"
-            m.why = coach.why_line(llm, course, block) if course else coach.WHY_FALLBACK
+        if block in existing:
+            continue
+        m = Mission(day=today, block=block, course_id=course.id if course else None,
+                    title=_title(course, block), why="" if course else coach.WHY_FALLBACK)
+        if block == "afternoon":
+            m.title = f"Bonus deep work: {m.title}"
+        session.add(m)
+        try:
+            session.commit()  # one row at a time: another device may have created it already
+        except IntegrityError:
+            session.rollback()
+    existing = current()
+    missing_why = [m for m in existing.values() if not m.why]
+    if missing_why:  # coach work happens after the rows exist, so a slow model never blocks inserts
+        llm = coach.get_llm()
+        for m in missing_why:
+            course = session.get(Course, m.course_id) if m.course_id else None
+            m.why = coach.why_line(llm, course, m.block) if course else coach.WHY_FALLBACK
             session.add(m)
-            existing[block] = m
-            created = True
-    if created:
         session.commit()
     return existing
 

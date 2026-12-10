@@ -10,15 +10,19 @@ from app.config import get_settings
 COOKIE = "lq_session"
 MAX_AGE = 30 * 24 * 3600
 WINDOW = 15 * 60
-MAX_FAILS = 5
+MAX_FAILS = 5  # per client IP per 15 minutes
+GLOBAL_WINDOW = 3600
+GLOBAL_MAX_FAILS = 50  # all clients per hour: bounds distributed guessing
 USER = "surya"
 
 router = APIRouter()
-_fails: list[float] = []
+_fails: dict[str, list[float]] = {}
+_global_fails: list[float] = []
 
 
 def reset_rate_limit() -> None:
     _fails.clear()
+    _global_fails.clear()
 
 
 def _signer() -> TimestampSigner:
@@ -41,12 +45,16 @@ class LoginIn(BaseModel):
 @router.post("/api/login")
 def login(body: LoginIn, request: Request, response: Response) -> dict:
     now = time.time()
-    _fails[:] = [t for t in _fails if now - t < WINDOW]
-    if len(_fails) >= MAX_FAILS:
-        raise HTTPException(429, "Too many attempts, try again in 15 minutes")
+    ip = request.client.host if request.client else "unknown"
+    mine = _fails.setdefault(ip, [])
+    mine[:] = [t for t in mine if now - t < WINDOW]
+    _global_fails[:] = [t for t in _global_fails if now - t < GLOBAL_WINDOW]
+    if len(mine) >= MAX_FAILS or len(_global_fails) >= GLOBAL_MAX_FAILS:
+        raise HTTPException(429, "Too many attempts, try again later")
     ok = bcrypt.checkpw(body.password.encode(), get_settings().app_password_hash.encode())
     if not ok:
-        _fails.append(now)
+        mine.append(now)
+        _global_fails.append(now)
         raise HTTPException(401, "Wrong password")
     host = request.url.hostname or ""
     response.set_cookie(

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
+from app import game
 from app.auth import require_user
 from app.clock import today_local
 from app.db import get_session
@@ -41,6 +42,8 @@ def patch_course(course_id: int, body: CoursePatch, session: Session = Depends(g
     session.add(c)
     session.commit()
     session.refresh(c)
+    if c.progress_pct == 100:
+        game.award(session, today_local(), "course", game.XP["course"], f"course:{c.id}")
     return c
 
 

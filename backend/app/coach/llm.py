@@ -4,7 +4,7 @@ from typing import Protocol
 
 from app.config import get_settings
 
-TIMEOUT_S = 20
+TIMEOUT_S = 5  # interactive: fail fast and fall back
 
 
 class LLMError(Exception):
@@ -19,7 +19,7 @@ class OpenAILLM:
     def __init__(self, api_key: str, model: str):
         from openai import OpenAI
 
-        self._client = OpenAI(api_key=api_key, timeout=TIMEOUT_S, max_retries=1)
+        self._client = OpenAI(api_key=api_key, timeout=TIMEOUT_S, max_retries=0)
         self._model = model
 
     def json(self, system: str, user: str, schema: dict) -> dict:

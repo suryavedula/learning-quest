@@ -31,9 +31,11 @@ def apply_answer(session: Session, item: RecallItem, rating: str | None, today: 
         else:
             item.interval_idx += 1
             item.due_on = today + timedelta(days=INTERVALS[item.interval_idx])
-    else:
+    elif rating == "fuzzy":
         item.interval_idx = 0
         item.due_on = today + timedelta(days=INTERVALS[0])
+    else:  # coach unavailable: keep progress, just ask again tomorrow
+        item.due_on = today + timedelta(days=1)
     item.question = None  # ask a fresh question next time
     session.add(item)
     session.commit()
