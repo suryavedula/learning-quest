@@ -40,3 +40,23 @@ app.include_router(courses_router)
 @app.get("/api/me")
 def me(user: str = Depends(require_user)) -> dict:
     return {"user": user}
+
+
+import os  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from fastapi import HTTPException  # noqa: E402
+from fastapi.responses import FileResponse  # noqa: E402
+
+_static = os.environ.get("STATIC_DIR")
+if _static and Path(_static, "index.html").is_file():
+    _root = Path(_static).resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        target = (_root / path).resolve()
+        if path and target.is_file() and _root in target.parents:
+            return FileResponse(target)
+        return FileResponse(_root / "index.html")
