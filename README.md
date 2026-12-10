@@ -37,11 +37,25 @@ OPENAI_API_KEY=... python evals/run_evals.py --model <model>
 ```
 Target: at least 85% agreement. Results are written to `evals/results/`.
 
-## Deploy
-One Docker image serves the API and the built web app.
+## Deploy (Render free + Neon free Postgres)
+Free Render services have no disk, so data lives in a free Neon Postgres database.
+
+1. **Database:** sign up at neon.com, create a project `learning-quest` in Frankfurt,
+   and copy its connection string (`postgresql://...sslmode=require`).
+2. **App:** on render.com choose **New > Blueprint**, pick this repo. Render reads `render.yaml`.
+   Fill in the secrets it asks for:
+   - `DATABASE_URL`: the Neon connection string
+   - `APP_PASSWORD`: the password you will log in with (or `APP_PASSWORD_HASH` from `scripts/hash_password.py`)
+   - `OPENAI_API_KEY`: your OpenAI key
+   - `OPENAI_MODEL`: a small model ID from your OpenAI dashboard
+   `SESSION_SECRET` is generated for you. Rotating it logs out every device.
+3. Open the Render URL, log in, and add it to your phone's home screen.
+
+The free service sleeps after 15 minutes idle, so the first open can take about a minute.
+
+Local Docker run:
 ```bash
 docker build -t learning-quest .
 docker run -p 8000:8000 --env-file backend/.env learning-quest
 ```
-Set `APP_PASSWORD_HASH`, `SESSION_SECRET` (a long random string), `OPENAI_API_KEY`,
-`OPENAI_MODEL` and `DATABASE_URL` as secrets on the host. Never commit them.
+Never commit secrets.

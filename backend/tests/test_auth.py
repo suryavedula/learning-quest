@@ -43,3 +43,15 @@ def test_sixth_failed_login_429(raw_client):
     for _ in range(5):
         assert raw_client.post("/api/login", json={"password": "x"}).status_code == 401
     assert raw_client.post("/api/login", json={"password": "correct horse"}).status_code == 429
+
+
+def test_plain_app_password_works_when_no_hash(raw_client, monkeypatch):
+    monkeypatch.delenv("APP_PASSWORD_HASH", raising=False)
+    monkeypatch.setenv("APP_PASSWORD", "simple pass")
+    get_settings.cache_clear()
+    assert raw_client.post("/api/login", json={"password": "simple pass"}).status_code == 200
+    assert raw_client.post("/api/login", json={"password": "wrong"}).status_code == 401
+
+
+def test_long_password_is_401_not_500(raw_client):
+    assert raw_client.post("/api/login", json={"password": "x" * 100}).status_code == 401

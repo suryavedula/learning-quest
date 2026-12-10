@@ -1,3 +1,4 @@
+import hmac
 import time
 
 import bcrypt
@@ -29,6 +30,18 @@ def _signer() -> TimestampSigner:
     return TimestampSigner(get_settings().session_secret)
 
 
+def password_ok(password: str) -> bool:
+    s = get_settings()
+    raw = password.encode()
+    if s.app_password_hash:
+        if len(raw) > 72:  # bcrypt limit
+            return False
+        return bcrypt.checkpw(raw, s.app_password_hash.encode())
+    if s.app_password:
+        return hmac.compare_digest(raw, s.app_password.encode())
+    return False
+
+
 def require_user(lq_session: str | None = Cookie(default=None)) -> str:
     if not lq_session:
         raise HTTPException(401, "Not logged in")
@@ -51,7 +64,7 @@ def login(body: LoginIn, request: Request, response: Response) -> dict:
     _global_fails[:] = [t for t in _global_fails if now - t < GLOBAL_WINDOW]
     if len(mine) >= MAX_FAILS or len(_global_fails) >= GLOBAL_MAX_FAILS:
         raise HTTPException(429, "Too many attempts, try again later")
-    ok = bcrypt.checkpw(body.password.encode(), get_settings().app_password_hash.encode())
+    ok = password_ok(body.password)
     if not ok:
         mine.append(now)
         _global_fails.append(now)
