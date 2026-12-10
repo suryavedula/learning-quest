@@ -4,13 +4,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from app import game
+from app import game, recall
 from app.auth import require_user
 from app.clock import today_local
 from app.coach import service as coach
 from app.db import get_session
 from app.models import Course, DayLog, Mission
 from app.picker import pick_block, plan_day
+from app.routes_recall import video_state
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
 
@@ -68,7 +69,9 @@ def _mission_json(m: Mission | None, session: Session) -> dict | None:
     course = session.get(Course, m.course_id) if m.course_id else None
     return {
         "id": m.id, "block": m.block, "title": m.title, "why": m.why, "status": m.status,
-        "explanation": m.explanation, "rating": m.rating, "url": course.url if course else None,
+        "explanation": None if m.block == "video" else m.explanation, "rating": m.rating,
+        "url": course.url if course else None,
+        "video": video_state(m) if m.block == "video" else None,
     }
 
 
@@ -137,10 +140,6 @@ def _mission(session: Session, mission_id: int) -> Mission:
     return m
 
 
-def on_complete(session: Session, m: Mission) -> None:
-    """Hook for coach/recall extensions (Tasks 6-7)."""
-
-
 @router.post("/missions/{mission_id}/complete")
 def complete(mission_id: int, body: CompleteIn, session: Session = Depends(get_session)) -> dict:
     m = _mission(session, mission_id)
@@ -160,7 +159,7 @@ def complete(mission_id: int, body: CompleteIn, session: Session = Depends(get_s
     if m.rating == "clear":
         game.award(session, m.day, "clear", game.XP["clear"], f"clear:{m.id}")
     if first_time:
-        on_complete(session, m)
+        recall.on_mission_done(session, m)
     game.check_bonuses(session, m.day)
     payload = today_payload(session, today_local())
     payload["coach"] = result

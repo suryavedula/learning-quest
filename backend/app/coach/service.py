@@ -45,3 +45,26 @@ def rate_explanation(llm: LLM, concept: str, explanation: str) -> dict:
 def smaller_mission(llm: LLM, mission: Mission, minutes: int) -> str:
     out = _call(llm, P.SMALLER_USER.format(minutes=minutes, title=mission.title), P.SMALLER_SCHEMA)
     return _str(out, "task") or SMALLER_FALLBACK
+
+
+VIDEO_FALLBACK = {
+    "outline": ["What it is, in one sentence", "Why it matters for a bank",
+                "A concrete example from fraud, KYC or risk", "One common pitfall and how to avoid it"],
+    "followups": ["How would you evaluate it in production?", "What would you do if it failed silently?"],
+}
+
+
+def recall_question(llm: LLM, concept: str, explanation: str | None) -> str:
+    out = _call(llm, P.RECALL_USER.format(concept=concept, explanation=explanation or "none"), P.RECALL_SCHEMA)
+    return _str(out, "question") or f"Explain {concept} from memory in 3 sentences."
+
+
+def video_outline(llm: LLM, concept: str, journal: str) -> dict:
+    out = _call(llm, P.VIDEO_USER.format(concept=concept, journal=journal or "none"), P.VIDEO_SCHEMA)
+    if not out:
+        return dict(VIDEO_FALLBACK)
+    outline = [x.strip() for x in out.get("outline", []) if isinstance(x, str) and x.strip()][:5]
+    follow = [x.strip() for x in out.get("followups", []) if isinstance(x, str) and x.strip()][:3]
+    if len(outline) < 3 or not follow:
+        return dict(VIDEO_FALLBACK)
+    return {"outline": outline, "followups": follow}

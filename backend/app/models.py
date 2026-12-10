@@ -62,3 +62,4 @@ class RecallItem(SQLModel, table=True):
     due_on: date = Field(index=True)
     interval_idx: int = 0
     retired: bool = False
+    question: Optional[str] = None
