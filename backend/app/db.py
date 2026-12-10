@@ -7,12 +7,20 @@ from app.config import get_settings
 _engine = None
 
 
+def normalize_url(url: str) -> str:
+    """Hosted Postgres URLs (Neon, Render) use postgres:// or postgresql://; we use psycopg 3."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 def get_engine():
     global _engine
     if _engine is None:
-        url = get_settings().database_url
+        url = normalize_url(get_settings().database_url)
         args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-        _engine = create_engine(url, connect_args=args)
+        _engine = create_engine(url, connect_args=args, pool_pre_ping=True)
     return _engine
 
 

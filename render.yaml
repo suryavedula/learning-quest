@@ -1,0 +1,20 @@
+# Render Blueprint: one free Docker web service. Data lives in an external Postgres (Neon free),
+# because free Render services have no persistent disk.
+services:
+  - type: web
+    name: learning-quest
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_PASSWORD_HASH
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        sync: false
