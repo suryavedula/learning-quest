@@ -7,6 +7,7 @@ from sqlmodel import Session, select
 from app import game
 from app.auth import require_user
 from app.clock import today_local
+from app.coach import service as coach
 from app.db import get_session
 from app.models import Course, DayLog, Mission
 from app.picker import pick_block, plan_day
@@ -45,12 +46,14 @@ def _ensure_missions(session: Session, today: date) -> dict[str, Mission]:
     if game.afternoon_unlocked(session, today):
         wanted["afternoon"] = pick_block(courses, "build", today)
     created = False
+    llm = coach.get_llm() if any(b not in existing for b in wanted) else None
     for block, course in wanted.items():
         if block not in existing:
             m = Mission(day=today, block=block, course_id=course.id if course else None,
                         title=_title(course, block))
             if block == "afternoon":
                 m.title = f"Bonus deep work: {m.title}"
+            m.why = coach.why_line(llm, course, block) if course else coach.WHY_FALLBACK
             session.add(m)
             existing[block] = m
             created = True
@@ -145,15 +148,23 @@ def complete(mission_id: int, body: CompleteIn, session: Session = Depends(get_s
     m.status = "done"
     if body.explanation and body.explanation.strip():
         m.explanation = body.explanation.strip()
+    result = None
+    if m.explanation and m.rating is None:
+        result = coach.rate_explanation(coach.get_llm(), m.title, m.explanation)
+        m.rating = result["rating"]
     session.add(m)
     session.commit()
     game.award(session, m.day, "mission", game.XP["mission"], f"mission:{m.id}")
     if m.explanation:
         game.award(session, m.day, "explanation", game.XP["explanation"], f"expl:{m.id}")
+    if m.rating == "clear":
+        game.award(session, m.day, "clear", game.XP["clear"], f"clear:{m.id}")
     if first_time:
         on_complete(session, m)
     game.check_bonuses(session, m.day)
-    return today_payload(session, today_local())
+    payload = today_payload(session, today_local())
+    payload["coach"] = result
+    return payload
 
 
 @router.post("/missions/{mission_id}/skip")
@@ -197,3 +208,13 @@ def agency(body: AgencyIn, session: Session = Depends(get_session)) -> dict:
     if log.agency_answer:
         game.award(session, today, "agency", game.XP["agency"], f"agency:{year}-{week}")
     return today_payload(session, today)
+
+
+class SmallerIn(BaseModel):
+    minutes: int = 10
+
+
+@router.post("/missions/{mission_id}/smaller")
+def smaller(mission_id: int, body: SmallerIn, session: Session = Depends(get_session)) -> dict:
+    m = _mission(session, mission_id)
+    return {"task": coach.smaller_mission(coach.get_llm(), m, max(5, min(body.minutes, 60)))}
