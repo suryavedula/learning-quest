@@ -32,6 +32,10 @@ from app.routes_recall import router as recall_router  # noqa: E402
 
 app.include_router(recall_router)
 
+from app.routes_courses import router as courses_router  # noqa: E402
+
+app.include_router(courses_router)
+
 
 @app.get("/api/me")
 def me(user: str = Depends(require_user)) -> dict:
