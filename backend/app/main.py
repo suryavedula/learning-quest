@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+
+from app.auth import require_user
+from app.auth import router as auth_router
 
 
 @asynccontextmanager
@@ -17,3 +20,11 @@ app = FastAPI(title="Learning Quest", lifespan=lifespan)
 @app.get("/api/health")
 def health() -> dict:
     return {"ok": True}
+
+
+app.include_router(auth_router)
+
+
+@app.get("/api/me")
+def me(user: str = Depends(require_user)) -> dict:
+    return {"user": user}

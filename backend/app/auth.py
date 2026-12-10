@@ -1,0 +1,62 @@
+import time
+
+import bcrypt
+from fastapi import APIRouter, Cookie, HTTPException, Request, Response
+from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
+from pydantic import BaseModel
+
+from app.config import get_settings
+
+COOKIE = "lq_session"
+MAX_AGE = 30 * 24 * 3600
+WINDOW = 15 * 60
+MAX_FAILS = 5
+USER = "surya"
+
+router = APIRouter()
+_fails: list[float] = []
+
+
+def reset_rate_limit() -> None:
+    _fails.clear()
+
+
+def _signer() -> TimestampSigner:
+    return TimestampSigner(get_settings().session_secret)
+
+
+def require_user(lq_session: str | None = Cookie(default=None)) -> str:
+    if not lq_session:
+        raise HTTPException(401, "Not logged in")
+    try:
+        return _signer().unsign(lq_session, max_age=MAX_AGE).decode()
+    except (BadSignature, SignatureExpired):
+        raise HTTPException(401, "Not logged in")
+
+
+class LoginIn(BaseModel):
+    password: str
+
+
+@router.post("/api/login")
+def login(body: LoginIn, request: Request, response: Response) -> dict:
+    now = time.time()
+    _fails[:] = [t for t in _fails if now - t < WINDOW]
+    if len(_fails) >= MAX_FAILS:
+        raise HTTPException(429, "Too many attempts, try again in 15 minutes")
+    ok = bcrypt.checkpw(body.password.encode(), get_settings().app_password_hash.encode())
+    if not ok:
+        _fails.append(now)
+        raise HTTPException(401, "Wrong password")
+    host = request.url.hostname or ""
+    response.set_cookie(
+        COOKIE, _signer().sign(USER).decode(), max_age=MAX_AGE, httponly=True,
+        samesite="lax", secure=host not in ("localhost", "127.0.0.1", "testserver"),
+    )
+    return {"ok": True}
+
+
+@router.post("/api/logout")
+def logout(response: Response) -> dict:
+    response.delete_cookie(COOKIE)
+    return {"ok": True}
