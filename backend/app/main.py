@@ -24,6 +24,10 @@ def health() -> dict:
 
 app.include_router(auth_router)
 
+from app.routes_today import router as today_router  # noqa: E402
+
+app.include_router(today_router)
+
 
 @app.get("/api/me")
 def me(user: str = Depends(require_user)) -> dict:
